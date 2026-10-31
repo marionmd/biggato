@@ -26,6 +26,7 @@ from code_puppy.plugins.bundle_branding import (
 _REPO_ROOT = Path(code_puppy.__file__).resolve().parents[1]
 # Upstream wording, a ``code-puppy`` command line, or a ``code-puppy`` extra.
 _UNBRANDED = re.compile(r"code puppy|code-puppy -|'code-puppy\[", re.IGNORECASE)
+_DOGS = re.compile("[\U0001f436\U0001f415]")
 
 
 @pytest.fixture(autouse=True)
@@ -78,6 +79,11 @@ def _bundle_root() -> Path:
             "Install it with `pip install 'code-puppy[computer-use]'`.",
             "Install it with `uv tool install --reinstall "
             f"'biggato[computer-use] @ git+{BIGGATO_REPOSITORY}'`.",
+        ),
+        ("\U0001f436 prompt_newline is now on", "\U0001f431 prompt_newline is now on"),
+        (
+            "\U0001f415 Pulling llama3 via ollama",
+            "\U0001f408 Pulling llama3 via ollama",
         ),
     ],
 )
@@ -138,6 +144,13 @@ def test_rebrand_tree_names_biggato_as_the_program():
     assert namespace["idle"]("x") == "x is not the same idle Biggato"
     # Only constant values change, so tracebacks still match the file.
     assert namespace["idle"].__code__.co_firstlineno == 8
+
+
+def test_puppy_theme_keeps_its_dog():
+    source = 'ICON = "\U0001f436"'
+
+    assert not rebrand_tree(ast.parse(source), "code_puppy_core_plugins.theme.themes")
+    assert rebrand_tree(ast.parse(source), "code_puppy_core_plugins.puppy_spinner")
 
 
 def test_tree_without_brand_is_unchanged():
@@ -235,7 +248,9 @@ def test_installed_bundle_text_imports_as_biggato(tmp_path):
         from code_puppy_core_plugins.agent_skills import metadata
         from code_puppy_core_plugins.chatgpt_oauth import oauth_flow
         from code_puppy_core_plugins.completion_notification import notifier
+        from code_puppy_core_plugins.puppy_spinner import spinners
         from code_puppy_core_plugins.setup_cli import cli
+        from code_puppy_core_plugins.theme import themes
         from code_puppy_core_plugins.wiggum import judge_config
 
         print(json.dumps({
@@ -248,6 +263,9 @@ def test_installed_bundle_text_imports_as_biggato(tmp_path):
                 for locale in ("en-US", "es", "fr-CA")
             },
             "plain_loader": type(metadata.__loader__).__name__,
+            "spinner": spinners.BUILTIN_SPINNERS["puppy"].frames[0],
+            "zoomies": spinners.BUILTIN_SPINNERS["zoomies"].frames[-1],
+            "puppy_theme": themes.CURATED_THEMES["purple-puppy"]["icon"],
             "pyc_untouched": before is None or judge.read_bytes() == before,
         }))
         """
@@ -273,6 +291,9 @@ def test_installed_bundle_text_imports_as_biggato(tmp_path):
     assert report["skill"] == "A Biggato skill"
     assert report["titles"] == {"en-US": "Biggato", "es": "Biggato", "fr-CA": "Biggato"}
     assert report["plain_loader"] != "_BrandingLoader"
+    assert report["spinner"].strip() == "(\U0001f431    )"
+    assert report["zoomies"].startswith("\U0001f408")
+    assert report["puppy_theme"] == "\U0001f436"
     assert report["pyc_untouched"] is True
 
 
@@ -283,14 +304,23 @@ def test_no_code_puppy_text_survives_in_installed_bundle():
     for path in sorted(root.rglob("*.py")):
         if "__pycache__" in path.parts:
             continue
-        tree = ast.parse(path.read_bytes())
-        rebrand_tree(tree)
+        source = path.read_bytes()
+        module = ".".join((root.name, *path.relative_to(root).with_suffix("").parts))
+        module = module.removesuffix(".__init__")
+        tree = ast.parse(source)
+        # The import hook only takes over modules whose source passes this filter.
+        if rebrand_tree(tree, module) and not bundle_branding._mentions_brand(source):
+            leftovers.append(f"{path.relative_to(root)}: missed by the source filter")
+        keeps_dogs = module in bundle_branding._KEEP_EMOJI
         leftovers += [
             f"{path.relative_to(root)}:{node.lineno}: {node.value[:80]!r}"
             for node in ast.walk(tree)
             if isinstance(node, ast.Constant)
             and isinstance(node.value, str)
-            and _UNBRANDED.search(node.value)
+            and (
+                _UNBRANDED.search(node.value)
+                or (not keeps_dogs and _DOGS.search(node.value))
+            )
         ]
         leftovers += [
             f"{path.relative_to(root)}:{node.lineno}: program name 'code-puppy'"

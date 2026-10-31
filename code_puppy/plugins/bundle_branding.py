@@ -1,11 +1,13 @@
 """Biggato branding for text the external core-plugins bundle shows.
 
 The ``code-puppy-core-plugins`` bundle still says Code Puppy in its messages,
-help text, prompts and skills, and some hints name the upstream ``code-puppy``
-command and package. Most of that text is a literal inside a function body, so
-an import hook rewrites the string constants of bundle modules as they load.
-Comments, names and the installed files stay as they are, and nothing outside
-the bundle's own source is touched, so the user's text is never rewritten.
+help text, prompts and skills, shows a puppy where Biggato shows a cat (the
+status-bar spinner, message prefixes), and some hints name the upstream
+``code-puppy`` command and package. Most of that text is a literal inside a
+function body, so an import hook rewrites the string constants of bundle
+modules as they load. Comments, names and the installed files stay as they
+are, and nothing outside the bundle's own source is touched, so the user's
+text is never rewritten.
 
 Text that isn't a Python literal gets a small patch after its module loads: the
 OAuth callback pages, skill markdown and the completion-notification catalog.
@@ -44,9 +46,17 @@ _PIP_EXTRA_REPLACEMENT = (
     rf"uv tool install --reinstall 'biggato[\1] @ git+{BIGGATO_REPOSITORY}'"
 )
 
+_DOG_FACE, _CAT_FACE = "\U0001f436", "\U0001f431"
+_DOG, _CAT = "\U0001f415", "\U0001f408"  # side views, as in the zoomies spinner
+_EMOJI = str.maketrans({_DOG_FACE: _CAT_FACE, _DOG: _CAT})
+# The "Purple Puppy" theme is named after its dog, so it keeps it.
+_KEEP_EMOJI = frozenset({f"{BUNDLE_PACKAGE}.theme.themes"})
+
 # Whole constants replaced only on an exact match.
 _EXACT = {
     "https://github.com/mpfaffenberger/code_puppy": BIGGATO_REPOSITORY,
+    "full-speed dog, dust trailing": "full-speed cat, dust trailing",
+    f"{_DOG_FACE} Woof! sending prompt: ": f"{_CAT_FACE} Meow! sending prompt: ",
 }
 
 # ``"code-puppy"`` arguments that name the program rather than the agent:
@@ -60,7 +70,16 @@ _PROGRAM_NAME_ARGS = frozenset(
     }
 )
 
-_TRIGGERS = (b"code puppy", b"code-puppy", b"mpfaffenberger/code_puppy")
+# Matched against lowercased source bytes, so escapes are spelled ``\u0001f436``.
+_TRIGGERS = (
+    b"code puppy",
+    b"code-puppy",
+    b"mpfaffenberger/code_puppy",
+    _DOG_FACE.encode(),
+    _DOG.encode(),
+    b"\\u0001f436",
+    b"\\u0001f415",
+)
 
 _LOCALES_DIR = Path(__file__).with_name("bundle_branding_locales")
 _CACHE_SUBDIR = "bundle_branding"
@@ -71,12 +90,13 @@ def _mentions_brand(source: bytes) -> bool:
     return any(trigger in lowered for trigger in _TRIGGERS)
 
 
-def rebrand_text(text: str) -> str:
+def rebrand_text(text: str, *, emoji: bool = True) -> str:
     """Return *text* with the bundle's Code Puppy wording made Biggato."""
     text = _PIP_EXTRA.sub(_PIP_EXTRA_REPLACEMENT, text)
     text = _COMMAND.sub("biggato", text)
     text = _RESTART.sub("Restart Biggato", text)
-    return _PHRASE.sub("Biggato", text)
+    text = _PHRASE.sub("Biggato", text)
+    return text.translate(_EMOJI) if emoji else text
 
 
 def _call_name(func: ast.expr) -> str | None:
@@ -111,8 +131,8 @@ def _program_name_constants(tree: ast.AST) -> list[ast.Constant]:
     return found
 
 
-def rebrand_tree(tree: ast.AST) -> bool:
-    """Rebrand the string constants of a parsed module in place.
+def rebrand_tree(tree: ast.AST, module: str = "") -> bool:
+    """Rebrand the string constants of parsed *module* in place.
 
     Only constant values change, so line numbers and tracebacks still match
     the installed file. Returns whether anything changed.
@@ -121,10 +141,11 @@ def rebrand_tree(tree: ast.AST) -> bool:
     for node in _program_name_constants(tree):
         node.value = "biggato"
         changed = True
+    emoji = module not in _KEEP_EMOJI
     for node in ast.walk(tree):
         if not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
             continue
-        new = _EXACT.get(node.value) or rebrand_text(node.value)
+        new = _EXACT.get(node.value) or rebrand_text(node.value, emoji=emoji)
         if new != node.value:
             node.value = new
             changed = True
@@ -248,7 +269,7 @@ class _BrandingLoader(importlib.machinery.SourceFileLoader):
             return cached or super().get_code(fullname)
         try:
             tree = ast.parse(source, filename=path)
-            changed = rebrand_tree(tree)
+            changed = rebrand_tree(tree, fullname)
             code = compile(tree, path, "exec", dont_inherit=True) if changed else None
         except MemoryError:
             raise
