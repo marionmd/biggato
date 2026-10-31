@@ -204,7 +204,7 @@ async def test_initialize_returns_versioned_capabilities(wired_agent):
     agent, _ = wired_agent
     resp = await agent.initialize(protocol_version=1, client_capabilities=None)
     assert resp.protocol_version == 1
-    assert resp.agent_info.name == "code-puppy"
+    assert resp.agent_info.name == "biggato"
     assert resp.agent_capabilities.load_session is True
 
 

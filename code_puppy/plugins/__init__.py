@@ -20,6 +20,7 @@ from code_puppy.callbacks import (
 )
 from code_puppy.error_logging import log_error
 from code_puppy.plugins import trust as _trust
+from code_puppy.plugins.bundle_branding import apply_bundle_branding
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +202,7 @@ def _load_installed_plugins() -> list[str]:
     project plugins, but remain physically independent from the core package.
     Entry points are sorted for deterministic startup and test behavior.
     """
+    apply_bundle_branding()
     loaded: list[str] = []
     discovered = sorted(
         entry_points(group=PLUGIN_ENTRY_POINT_GROUP), key=lambda item: item.name

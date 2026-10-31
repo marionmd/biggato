@@ -52,6 +52,11 @@ for _xdg_name in _XDG_ENV_VARS:
 from code_puppy import config as cp_config  # noqa: E402
 from code_puppy import callbacks as cp_callbacks  # noqa: E402
 from code_puppy.messaging import bottom_bar as cp_bottom_bar  # noqa: E402
+from code_puppy.plugins.bundle_branding import apply_bundle_branding  # noqa: E402
+
+# Startup rebrands the core-plugins bundle before it imports; do the same here so
+# a bundle module reads the same in every test, whichever test imports it first.
+apply_bundle_branding()
 
 
 def pytest_unconfigure(config):
