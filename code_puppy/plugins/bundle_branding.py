@@ -11,6 +11,7 @@ text is never rewritten.
 
 Text that isn't a Python literal gets a small patch after its module loads: the
 OAuth callback pages, skill markdown and the completion-notification catalog.
+The same seam adds Biggato's extra ChatGPT models (``bundle_codex_models``).
 """
 
 from __future__ import annotations
@@ -29,6 +30,10 @@ from types import CodeType, ModuleType
 from typing import Callable
 
 from code_puppy.atomic_io import atomic_write_bytes
+from code_puppy.plugins.bundle_codex_models import (
+    add_to_default_models,
+    add_to_supplemental_models,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -187,6 +192,9 @@ _AFTER_IMPORT: dict[str, Callable[[ModuleType], None]] = {
     f"{BUNDLE_PACKAGE}.completion_notification.notifier": (
         _override_notification_catalog
     ),
+    # Not branding: model lists, patched here because it's the bundle's seam.
+    f"{BUNDLE_PACKAGE}.chatgpt_oauth.model_catalog": add_to_supplemental_models,
+    f"{BUNDLE_PACKAGE}.chatgpt_oauth.utils": add_to_default_models,
 }
 
 
